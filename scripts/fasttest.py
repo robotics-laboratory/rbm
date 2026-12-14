@@ -1,6 +1,7 @@
 from serial import Serial
 from threading import Thread
 from argparse import ArgumentParser
+import logging
 import proto
 import time
 
@@ -17,7 +18,7 @@ class FakeNode:
 
     def read_loop(self):
         while True:
-            ret = proto.read_packet(self.ser)
+            ret = proto.read_packet(self.ser, logging.getLogger(__name__))
             if ret is None:
                 continue
             type, payload = ret
@@ -46,8 +47,8 @@ class FakeNode:
 
     def set_config(self, config: proto.SetConfig):
         proto.write_packet(self.ser, config)
-        proto.write_null_packet(self.ser, proto.PacketType.SAVE_CONFIG)
-        proto.write_null_packet(self.ser, proto.PacketType.GET_CONFIG)
+        proto.write_packet(self.ser, proto.PacketType.SAVE_CONFIG)
+        proto.write_packet(self.ser, proto.PacketType.GET_CONFIG)
 
 
 def run_test(node: FakeNode):
