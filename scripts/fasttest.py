@@ -2,7 +2,7 @@ from serial import Serial
 from threading import Thread
 from argparse import ArgumentParser
 import logging
-import proto
+from hwnode import proto
 import time
 
 PORT = "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"
