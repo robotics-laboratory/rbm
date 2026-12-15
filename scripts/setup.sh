@@ -367,14 +367,81 @@ set_default_audio_device() {
     ensure_file "$asound_path" "$ASOUND_CONFIG"
 }
 
-setup_repository() {
-    log_info "Setting up repository..."
-    if [ -d "$REPO_DIR" ]; then
-        log_info "Repository exists - deleting"
-        shell "rm -rf $REPO_DIR"
+replace_repository() {
+    local branch="$1" running="$2"
+    local staging backup=""
+    staging=$(mktemp -d "$REPO_DIR.update.XXXXXX") || return
+    if ! chown "$USER" "$staging" ||
+       ! runuser -u "$USER" -- git clone --branch "$branch" -- "$REPO_URL" "$staging"; then
+        rm -rf -- "$staging"
+        return 1
     fi
-    shell "git clone -b release/$TARGET_RELEASE_RELEASE $REPO_URL $REPO_DIR"
-    shell "chown -R robomarvel $REPO_DIR"
+
+    if [ "$running" = true ] && ! stop_container; then
+        rm -rf -- "$staging"
+        return 1
+    fi
+
+    if [ -e "$REPO_DIR" ] || [ -L "$REPO_DIR" ]; then
+        if ! backup=$(mktemp -d "$REPO_DIR.backup.XXXXXX") ||
+           ! chown "$USER" "$backup" ||
+           ! mv -T -- "$REPO_DIR" "$backup/robomarvel"; then
+            rm -rf -- "$staging"
+            return 1
+        fi
+        log_info "Previous repository preserved at $backup/robomarvel"
+    fi
+
+    if ! mv -T -- "$staging" "$REPO_DIR"; then
+        if [ -n "$backup" ]; then
+            mv -T -- "$backup/robomarvel" "$REPO_DIR" ||
+                log_error "Restore failed. Previous repository is at $backup/robomarvel"
+        fi
+        return 1
+    fi
+}
+
+setup_repository() {
+    local branch="release/$TARGET_RELEASE_RELEASE"
+    local running=false stop_old=false target
+    local -x GIT_TERMINAL_PROMPT=0
+    local -a repo_git=(runuser -u "$USER" -- git -C "$REPO_DIR" -c core.hooksPath=/dev/null)
+
+    log_info "Updating repository to $branch..."
+    if [ "$(docker inspect --format '{{.State.Running}}' ros 2>/dev/null)" = true ]; then
+        running=true
+        stop_old=true
+    fi
+
+    if [ -d "$REPO_DIR/.git" ] && [ ! -L "$REPO_DIR" ] &&
+       "${repo_git[@]}" fetch --no-tags "$REPO_URL" "refs/heads/$branch" &&
+       target=$("${repo_git[@]}" rev-parse --verify FETCH_HEAD); then
+        if [ "$running" = true ]; then
+            stop_container || return
+            stop_old=false
+        fi
+
+        if { "${repo_git[@]}" merge-base --is-ancestor HEAD "$target" ||
+             "${repo_git[@]}" branch "backup/setup-$(date +%Y%m%d-%H%M%S)-$$" HEAD; } &&
+           "${repo_git[@]}" -c user.name="RBM Setup" -c user.email=setup@localhost \
+                stash push --include-untracked --message "RBM setup before $branch" &&
+           "${repo_git[@]}" checkout --detach --no-overwrite-ignore "$target"; then
+            rm -rf -- "$REPO_DIR/build" "$REPO_DIR/install"
+            return
+        fi
+    fi
+
+    log_info "Preparing a clean release checkout..."
+    if replace_repository "$branch" "$stop_old"; then
+        return
+    fi
+
+    log_error "Could not install $branch"
+    if [ "$running" = true ] && [ -d "$REPO_DIR" ] &&
+       [ "$(docker inspect --format '{{.State.Running}}' ros 2>/dev/null)" != true ]; then
+        docker start ros || log_error "Could not restart the previous ROS container"
+    fi
+    return 1
 }
 
 backup_esp_config() {
@@ -425,7 +492,7 @@ setup_webtmux() {
 
 stop_container() {
     log_info "Stopping docker container..."
-    shell "docker stop ros" false
+    shell "docker stop ros"
 }
 
 pull_container() {
@@ -662,7 +729,6 @@ main() {
     install_tailscale
     create_hotspot_connection
     set_default_audio_device
-    stop_container
     setup_repository
     if needs_update "webui"; then
         setup_webui
