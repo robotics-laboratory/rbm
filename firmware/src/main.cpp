@@ -87,6 +87,13 @@ void setup() {
 
 	motors.initMotors();
 	delay(10);
+	if (motors.isInit()) {
+		xTaskCreatePinnedToCore(Motors::task, "motors", 2048, &motors, 1, NULL, 1);
+	}
+	if (proto.isInit()) {	
+		xTaskCreatePinnedToCore(Proto::packInTask, "PackInTask", 2048, &proto, 1, NULL, 1);
+	}
+
 	screen.initScreen();
 	delay(10);
 	ina.initIna();
@@ -97,19 +104,15 @@ void setup() {
 	delay(10);
 	led.initLEDs();
 
-	if (motors.isInit()) {
-		xTaskCreatePinnedToCore(Motors::task, "motors", 2048, &motors, 1, NULL, 1);
-	}
-
 	if (imu.isInit()) {
-		xTaskCreatePinnedToCore(Imu::task, "imu", 2048, &imu, 1, NULL, 1);
+		xTaskCreatePinnedToCore(Imu::task, "imu", 8192, &imu, 1, NULL, 1);
 	}
 
 	if (tof.isInit()) {
 		xTaskCreatePinnedToCore(Tof::task, "tof", 2048, &tof, 1, NULL, 1);
 	}
 	if (ina.isInit()) {
-		xTaskCreatePinnedToCore(Ina::task, "ina", 2048, &ina, 1, NULL, 1);
+		xTaskCreatePinnedToCore(Ina::task, "ina", 8192, &ina, 1, NULL, 1);
 	}
 
 	if (screen.isInit()) {
@@ -123,7 +126,6 @@ void setup() {
 
 	if (proto.isInit()) {
 		xTaskCreatePinnedToCore(Proto::packTask, "pack_update", 2048, &proto, 1, NULL, 1);
-		xTaskCreatePinnedToCore(Proto::packInTask, "PackInTask", 2048, &proto, 1, NULL, 1);
 	}
 }
 
