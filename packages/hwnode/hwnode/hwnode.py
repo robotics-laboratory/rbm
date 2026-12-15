@@ -1,5 +1,6 @@
 import rclpy
 from rclpy.node import Node
+from rcl_interfaces.msg import SetParametersResult
 from geometry_msgs.msg import Twist
 from hwnode.auto_serial import AutoReconnectSerial
 from nav_msgs.msg import Odometry
@@ -41,6 +42,8 @@ SPEED = 921600
 class HardwareNode(Node):
     def __init__(self):
         super().__init__("hardware_node")
+        proto.LedPacket.from_setting(self.declare_parameter("led", "breathe:FFFFFF").value)
+        self.add_on_set_parameters_callback(self.validate_led_parameter)
 
         self.L = WHEEL_BASE
         self.R = WHEEL_RADIUS
@@ -65,6 +68,8 @@ class HardwareNode(Node):
         self.quiet_since = None
         self.quiet_sub = self.create_subscription(Bool, "/hardware/quiet_mode", self.quiet_callback, 10)
         self.quiet_tim = self.create_timer(1.0, self.quiet_watchdog)
+        # Resend the setting so it is restored after an ESP32 restart.
+        self.led_timer = self.create_timer(0.5, self.send_led_setting)
 
         self.host_bridge = HostBridge(
             logger=self.get_logger(),
@@ -87,6 +92,20 @@ class HardwareNode(Node):
         self.tof_tan_lookup = compute_zone_angles()
         self.read_thread = Thread(target=self.read_loop, daemon=True)
         self.read_thread.start()
+
+    def validate_led_parameter(self, parameters):
+        for parameter in parameters:
+            if parameter.name == "led":
+                try:
+                    proto.LedPacket.from_setting(parameter.value)
+                except ValueError as err:
+                    return SetParametersResult(successful=False, reason=str(err))
+        return SetParametersResult(successful=True)
+
+    def send_led_setting(self):
+        if not self.quiet_mode:
+            packet = proto.LedPacket.from_setting(self.get_parameter("led").value)
+            proto.write_packet(self.ser, packet)
 
     def quiet_callback(self, msg: Bool):
         if msg.data:

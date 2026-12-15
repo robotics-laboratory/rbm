@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <FastLED.h>
+#include <atomic>
 
 constexpr int WS_LED_PIN = 16;
 constexpr int NUM_LEDS = 80;
@@ -10,13 +11,21 @@ constexpr int MAX_BRIGHTNESS = 128;
 
 class Led {
 public:
+	enum Mode : uint8_t { OFF, SOLID, BREATHE, BLINK, CHASE };
+
+	void set(uint8_t mode, uint8_t red, uint8_t green, uint8_t blue) {
+		if (mode > CHASE) return;
+		settings_.store((uint32_t(mode) << 24) | (uint32_t(red) << 16) |
+		                (uint32_t(green) << 8) | blue);
+	}
+
 	bool initLEDs() {
 		LED_INIT_OK_ = false;
 
     		FastLED.addLeds<WS2812, WS_LED_PIN, GRB>(leds_, NUM_LEDS); 
     		FastLED.setBrightness(0);
 		
-		fill_solid(leds_, NUM_LEDS, CRGB::White);
+		fill_solid(leds_, NUM_LEDS, CRGB::Black);
 		FastLED.show();
 
 		LED_INIT_OK_ = true;
@@ -24,48 +33,47 @@ public:
 	}
 
 	void updateLEDs() {
-    		int brightness = 0;
-    		int dir = 1;
+		uint32_t current = 0, frame = 0;
+		CRGB color = CRGB::Black;
+		int brightness = 0;
+		int dir = 1;
 
-    		while (true) {
-			FastLED.setBrightness(brightness);
-			FastLED.show();
-
-			brightness += dir;
-			if (brightness >= MAX_BRIGHTNESS) {
-				brightness = MAX_BRIGHTNESS;
-				dir = -1;
-			}
-
-			if (brightness <= 0) {
-				brightness = 0;
+		while (true) {
+			const auto settings = settings_.load();
+			const auto mode = settings >> 24;
+			const bool changed = settings != current;
+			if (changed) {
+				current = settings;
+				frame = 0;
+				color = CRGB(uint8_t(settings >> 16), uint8_t(settings >> 8), uint8_t(settings));
+				fill_solid(leds_, NUM_LEDS, color);
+				brightness = mode == SOLID ? MAX_BRIGHTNESS : 0;
 				dir = 1;
 			}
+
+			bool show = changed || mode == BREATHE;
+			if (mode == BLINK && frame % 20 == 0) {
+				brightness = (frame / 20) % 2 == 0 ? MAX_BRIGHTNESS : 0;
+				show = true;
+			} else if (mode == CHASE && frame % 4 == 0) {
+				fill_solid(leds_, NUM_LEDS, CRGB::Black);
+				leds_[(frame / 4) % NUM_LEDS] = color;
+				brightness = MAX_BRIGHTNESS;
+				show = true;
+			}
+			if (show) {
+				FastLED.setBrightness(brightness);
+				FastLED.show();
+			}
+
+			if (mode == BREATHE) {
+				brightness += dir;
+				if (brightness >= MAX_BRIGHTNESS || brightness <= 0)
+					dir = -dir;
+			}
+			++frame;
 			vTaskDelay(pdMS_TO_TICKS(15));
-    		}
-
-    //uint8_t pos = 0;
-    //int8_t direction = 1;
-    //uint8_t r_count = 0;
-    //uint8_t g_count = 0;
-    //uint8_t b_count = 0;
-
-    //while (true) {
-    //    fadeToBlackBy(leds, NUM_LEDS, 20);
-    //    leds[pos] = CRGB(r_count, g_count, b_count);
-    //    if (r_count + direction * 15 <= 255) r_count += direction * 15;
-    //    else if (r_count - direction * 15 >= 0) r_count -=direction * 15;
-    //    if (g_count + direction * 15 <= 255) g_count += direction * 15;
-    //    else if (r_count - direction * 15 >= 0) g_count -=direction * 15;
-    //    if (b_count + direction * 15 <= 255) b_count += direction * 15;
-    //    else if (r_count - direction * 15 >= 0) b_count -=direction * 15;
-        
-    //    pos += direction;
-    //    if (pos == 0 || pos == NUM_LEDS - 1) direction = -direction;
-    //    
-    //    FastLED.show();
-    //    vTaskDelay(pdMS_TO_TICKS(50));
-    //}
+		}
 	}
 
 	bool isInit() const {
@@ -78,6 +86,7 @@ public:
 	}
 
 private:
+	std::atomic<uint32_t> settings_{0};
 	CRGB leds_[NUM_LEDS];
 
 	bool LED_INIT_OK_ = false;

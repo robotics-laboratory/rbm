@@ -79,7 +79,7 @@ void setup() {
 	static Ina ina(Wire, wireMutex, 0x41);
 	static Screen screen(Wire, wireMutex, 0x3C, 25, 26, imu, tof, ina);
 	static Led led;
-	static Proto proto(Serial, motors, imu, tof, ina, screen);
+	static Proto proto(Serial, motors, imu, tof, ina, screen, led);
 
 	proto.initProto();
 	log_proto = &proto;

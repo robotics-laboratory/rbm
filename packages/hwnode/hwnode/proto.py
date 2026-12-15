@@ -2,6 +2,7 @@ from cobs import cobs
 from anycrc import Model
 from serial import Serial
 from enum import IntEnum
+import re
 import struct
 import ctypes
 
@@ -20,6 +21,27 @@ class PacketType(IntEnum):
     SET_CONFIG = 9
     SAVE_CONFIG = 10
     LOG = 11
+    LED = 12
+
+
+class LedPacket(ctypes.Structure):
+    MODES = {"solid": 1, "breathe": 2, "blink": 3, "chase": 4}
+    _fields_ = [
+        ("mode", ctypes.c_uint8),
+        ("red", ctypes.c_uint8),
+        ("green", ctypes.c_uint8),
+        ("blue", ctypes.c_uint8),
+    ]
+
+    @classmethod
+    def from_setting(cls, value):
+        if value == "off":
+            return cls(0, 0, 0, 0)
+        match = re.fullmatch(r"([a-z]+):([0-9a-fA-F]{6})", value) if isinstance(value, str) else None
+        if not match or match[1] not in cls.MODES:
+            raise ValueError("led must be off or MODE:RRGGBB (solid, breathe, blink, chase)")
+        mode, color = match.groups()
+        return cls(cls.MODES[mode], *bytes.fromhex(color))
 
 
 class MotorState(ctypes.Structure):
@@ -246,6 +268,8 @@ def write_packet(ser: Serial, packet):
         msg_type = PacketType.PID
     elif isinstance(packet, HostStatusPacket):
         msg_type = PacketType.HOST_STATUS
+    elif isinstance(packet, LedPacket):
+        msg_type = PacketType.LED
     elif isinstance(packet, SetConfig):
         msg_type = PacketType.SET_CONFIG
     else:

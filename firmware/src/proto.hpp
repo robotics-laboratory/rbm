@@ -12,6 +12,7 @@
 #include "tof.hpp"
 #include "batt.hpp"
 #include "screen.hpp"
+#include "led.hpp"
 
 #define MSG_STAT 1
 #define MSG_IMU 2
@@ -24,6 +25,7 @@
 #define MSG_SET_CONFIG 9
 #define MSG_SAVE_CONFIG 10
 #define MSG_LOG 11
+#define MSG_LED 12
 
 struct __attribute__((packed)) ControlPayloadIn {
 	float front_left_speed;
@@ -118,7 +120,7 @@ struct __attribute__((packed)) LogPayload {
 
 class Proto {
 public:
-	Proto(HardwareSerial& serial, Motors& motors, Imu& imu, Tof& tof, Ina& ina, Screen& screen) : serial_(serial), motors_(motors), imu_(imu), tof_(tof), ina_(ina), screen_(screen) {
+	Proto(HardwareSerial& serial, Motors& motors, Imu& imu, Tof& tof, Ina& ina, Screen& screen, Led& led) : serial_(serial), motors_(motors), imu_(imu), tof_(tof), ina_(ina), screen_(screen), led_(led) {
 	}
 
 	bool initProto() {
@@ -206,6 +208,10 @@ public:
 
 		Packetizer::subscribe(serial_, MSG_SAVE_CONFIG, [this](const uint8_t* data, const size_t size) {
 			saveConfig();
+		});
+
+		Packetizer::subscribe(serial_, MSG_LED, [this](const uint8_t* data, const size_t size) {
+			if (size == 4) led_.set(data[0], data[1], data[2], data[3]);
 		});
 
 		PROTO_INIT_OK_ = true;
@@ -395,6 +401,7 @@ private:
     	Tof& tof_;
     	Ina& ina_;
     	Screen& screen_;
+	Led& led_;
 
 
     	ControlPayloadIn control_pack_in_{};

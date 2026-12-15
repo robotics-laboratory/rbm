@@ -2,6 +2,8 @@ launch:
   - node:
       pkg: hwnode
       exec: hwnode
+      param:
+      - {name: led, type: str, value: "breathe:FFFFFF"}  # off or MODE:RRGGBB (solid, breathe, blink, chase)
   - include:
       file: $(find-pkg-share main)/launch/bridge.yaml
   - include:
