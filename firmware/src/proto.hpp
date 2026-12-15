@@ -152,13 +152,15 @@ public:
 		Packetizer::subscribe(serial_, MSG_HOST_STATUS, [this](const uint8_t* data, const size_t size) {
 			if (size != sizeof(HostStatusPayloadIn)) return;
         		memcpy(&host_pack_in_, data, sizeof(host_pack_in_));
-    			
-			for (uint8_t i = 0; i < 3; ++i) {
-				screen_.setNetworkInfo(i, host_pack_in_.networks[i].name, host_pack_in_.networks[i].ip);
-			}
-			screen_.setHostLoad(host_pack_in_.hostload.mem, host_pack_in_.hostload.cpu, host_pack_in_.hostload.npu, host_pack_in_.hostload.temp);
+    			if (screen_.isInit()) {
+				for (uint8_t i = 0; i < 3; ++i) {
+					screen_.setNetworkInfo(i, host_pack_in_.networks[i].name, host_pack_in_.networks[i].ip);
+				}
+			
+				screen_.setHostLoad(host_pack_in_.hostload.mem, host_pack_in_.hostload.cpu, host_pack_in_.hostload.npu, host_pack_in_.hostload.temp);
 
-			screen_.setHotspotMode(host_pack_in_.hotspot_mode);
+				screen_.setHotspotMode(host_pack_in_.hotspot_mode);
+			}
 			host_status_once_ = true;
 		});
 
@@ -254,10 +256,6 @@ public:
 				sendPacket(MSG_HOST_CONTROL, &host_control_pack_out_, sizeof(host_control_pack_out_));
 			}
 
-			if (now - last_control_ms_ >= CONTROL_TIMEOUT_MS) {
-				motors_.setTargets(0,0,0,0);
-			}
-
 		vTaskDelay(pdMS_TO_TICKS(5));
 		}
 	}
@@ -265,6 +263,9 @@ public:
 	void updatePackIn() {
 		while(true) {
 			Packetizer::parse();
+			if (millis() - last_control_ms_ >= CONTROL_TIMEOUT_MS) {
+				motors_.setTargets(0,0,0,0);
+		}
 			vTaskDelay(pdMS_TO_TICKS(10));
 		}
 	}
