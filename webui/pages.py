@@ -1,11 +1,25 @@
-from nicegui import APIRouter, ui, app
+from nicegui import APIRouter, ui, app, run
+from pathlib import Path
 from webui.tests import BaseTest
 from starlette.requests import Request
 import socket
 import asyncio
+import subprocess
 
 
 router = APIRouter()
+locator_sound = Path(__file__).with_name("taxi_calling.wav")
+locator_lock = asyncio.Lock()
+
+
+async def find_robot():
+    if locator_lock.locked():
+        return
+    async with locator_lock:
+        try:
+            await run.io_bound(subprocess.run, ["aplay", "-q", str(locator_sound)], check=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            ui.notify("Could not play the robot locator sound", type="negative")
 
 INTRO = r"""
   ___ ___ __  __   _____   _____ _____ ___ __  __   ___ ___ _____ _   _ ___ 
@@ -149,3 +163,10 @@ async def welcome_page(request: Request):
                     with ui.row().classes("items-center justify-center"):
                         ui.icon(icon, size="md")
                         ui.label(label.upper())
+
+            with ui.element("div").classes(
+                "bg-red-900 text-white rounded w-full p-2 cursor-pointer"
+            ).on("click", find_robot):
+                with ui.row().classes("items-center justify-center"):
+                    ui.icon("notifications_active", size="md")
+                    ui.label("FIND ROBOT")

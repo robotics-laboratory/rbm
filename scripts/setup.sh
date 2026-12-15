@@ -13,7 +13,7 @@ SETUP_URL="https://setup.robomarvel.ru"
 REPO_URL="https://github.com/robotics-laboratory/rbm"
 SERIAL_PORT="/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"
 
-APT_REQUIREMENTS=("python3-pip" "python3-venv" "tmux")
+APT_REQUIREMENTS=("python3-pip" "python3-venv" "tmux" "alsa-utils")
 PYPI_MIRROR_URL="https://pypi-mirror.gitverse.ru/simple/"
 PY_REQUIREMENTS="nicegui==3.17.1 psutil==7.2.2 pyserial==3.5 esptool==5.4.0"
 
